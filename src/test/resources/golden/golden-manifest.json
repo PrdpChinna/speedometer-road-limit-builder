@@ -1,0 +1,82 @@
+{
+  "formatVersion": 1,
+  "note": "Frozen SLIM v1 fixtures for decoder compatibility tests.",
+  "fixtures": [
+    {
+      "file": "edge-cases-12-655-1583.slim.gz",
+      "zoom": 12,
+      "tileX": 655,
+      "tileY": 1583,
+      "roadCount": 4,
+      "uncompressedBytes": 201,
+      "uncompressedSha256": "5878282312bd3866d93f0e79f7c2e09de972c7097c760a92f5614569c5fa73dd",
+      "compressedBytes": 175,
+      "compressedSha256": "780f3569491d8c4f902fbc0f20da7f204493fe7f5eb890ded1d1076faa1659e3",
+      "records": [
+        {
+          "wayId": 99,
+          "segmentIndex": 0,
+          "highwayClass": "residential",
+          "onewayMode": "BIDIRECTIONAL",
+          "signStyle": "VIENNA_CIRCLE",
+          "forwardLimitRaw": 0,
+          "backwardLimitRaw": 0,
+          "layer": 0,
+          "isBridge": false,
+          "isTunnel": false,
+          "pointCount": 2
+        },
+        {
+          "wayId": 500,
+          "segmentIndex": 1,
+          "highwayClass": "motorway",
+          "onewayMode": "BACKWARD_ONLY",
+          "signStyle": "VIENNA_CIRCLE",
+          "forwardLimitRaw": 0,
+          "backwardLimitRaw": 65535,
+          "layer": 5,
+          "isBridge": true,
+          "isTunnel": false,
+          "pointCount": 2
+        },
+        {
+          "wayId": 850,
+          "segmentIndex": 0,
+          "highwayClass": "primary",
+          "onewayMode": "BIDIRECTIONAL",
+          "signStyle": "VIENNA_CIRCLE",
+          "forwardLimitRaw": 60,
+          "backwardLimitRaw": 40,
+          "layer": 0,
+          "isBridge": false,
+          "isTunnel": false,
+          "pointCount": 3
+        },
+        {
+          "wayId": 12345678901,
+          "segmentIndex": 2,
+          "highwayClass": "motorway",
+          "onewayMode": "FORWARD_ONLY",
+          "signStyle": "MUTCD_RECTANGLE",
+          "forwardLimitRaw": 32833,
+          "backwardLimitRaw": 0,
+          "layer": -5,
+          "isBridge": false,
+          "isTunnel": true,
+          "pointCount": 3
+        }
+      ]
+    },
+    {
+      "file": "dense-metro-12-1205-1540.slim.gz",
+      "zoom": 12,
+      "tileX": 1205,
+      "tileY": 1540,
+      "roadCount": 500,
+      "uncompressedBytes": 13390,
+      "uncompressedSha256": "64943a6616004374bcce417a3b8c564f5616df4cf58aeb825fed0f5d1e987b91",
+      "compressedBytes": 5435,
+      "compressedSha256": "710f90309e0dbf1859a5893ac4ed877071dd5b673320932e06b735ce15b432ac"
+    }
+  ]
+}

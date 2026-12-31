@@ -1,0 +1,4 @@
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+src/test/resources/golden/*.slim.gz -text
+src/test/resources/golden/*.json text eol=lf

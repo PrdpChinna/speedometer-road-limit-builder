@@ -1,0 +1,23 @@
+Speedometer SLIM v1 Road Speed Limit Dataset — ODbL 1.0 Notice
+
+Road speed limit data © OpenStreetMap contributors.
+
+This dataset is an Open Database License (ODbL) 1.0 Derivative Database built
+from OpenStreetMap extracts (Geofabrik):
+  https://opendatacommons.org/licenses/odbl/
+
+Unrestricted Parallel Distribution (ODbL 1.0 §4.7.b):
+This archive provides unrestricted, fee-free, login-free access to the complete
+SLIM v1 road speed limit tile corpus for this release, including:
+  - Regional POSIX USTAR tile archives (`tiles-<region>.tar`)
+  - Immutable corpus metadata (`dataset-manifest.json`)
+  - Corpus identity claim (`release-claim.json`)
+  - Combined and regional SHA-256 checksum indexes (`checksums/*.sha256`)
+  - Binary wire format specification (`SPEC_SLIM_V1.md`)
+  - Full archive digest manifest (`ARCHIVE-SHA256SUMS.txt`)
+
+Open-source extraction & tile builder tooling (Apache License 2.0):
+  https://github.com/PrdpChinna/speedometer-road-limit-builder
+
+Dataset overview, archive index & ODbL offer page:
+  https://speedometer.prdplab.com/road-data

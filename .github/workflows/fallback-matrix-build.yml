@@ -1,0 +1,205 @@
+# Build and attest a downloadable SLIM v1 tile bundle.
+name: Build SLIM v1 road tiles
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: 'Extract preset to build'
+        type: choice
+        default: 'phase0-spike'
+        options:
+          - phase0-spike
+          - launch-all
+          - india
+          - us
+          - canada
+          - europe
+          - oceania
+      release:
+        description: 'Immutable release tag (YYYY-MM or YYYY-MM-rN; leave empty for current UTC month)'
+        type: string
+        default: ''
+      tile_layout:
+        description: 'SLIM v1 tile object path layout'
+        type: choice
+        default: 'release'
+        options:
+          - release
+          - content-addressed
+      bare_number_policy:
+        description: 'Bare numeric maxspeed handling in US/GB mph regions'
+        type: choice
+        default: 'quarantine-mph-regions'
+        options:
+          - quarantine-mph-regions
+          - osm-kmh
+      min_app_version:
+        description: 'Minimum Android versionCode written into manifest metadata'
+        type: string
+        default: '42'
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-matrix:
+    name: Resolve Subregion Matrix
+    runs-on: ubuntu-latest
+    outputs:
+      extracts: ${{ steps.list.outputs.extracts }}
+      release: ${{ steps.list.outputs.release }}
+      min_app_version: ${{ steps.list.outputs.min_app_version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - id: list
+        env:
+          INPUT_PRESET: ${{ inputs.preset }}
+          INPUT_RELEASE: ${{ inputs.release }}
+          INPUT_MIN_APP_VERSION: ${{ inputs.min_app_version }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew test installDist --no-daemon
+          EXTRACTS="$(./build/install/road-limit-builder/bin/road-limit-builder list-extracts --preset "$INPUT_PRESET" --format json-matrix)"
+          RELEASE="$(printf '%s' "$INPUT_RELEASE" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [ -z "$RELEASE" ]; then
+            RELEASE="$(date -u +%Y-%m)"
+          fi
+          if ! [[ "$RELEASE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])(-r[1-9][0-9]*)?$ ]]; then
+            echo "Invalid release tag: $RELEASE" >&2
+            exit 2
+          fi
+          if ! [[ "$INPUT_MIN_APP_VERSION" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid min_app_version: $INPUT_MIN_APP_VERSION" >&2
+            exit 2
+          fi
+          {
+            echo "extracts=$EXTRACTS"
+            echo "release=$RELEASE"
+            echo "min_app_version=$INPUT_MIN_APP_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+  build-extract:
+    name: Build (${{ matrix.extract }})
+    needs: prepare-matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        extract: ${{ fromJson(needs.prepare-matrix.outputs.extracts) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Download, verify MD5, and build SLIM v1 tiles
+        env:
+          ROAD_LIMIT_BUILDER_OPTS: "-Xmx4g"
+          EXTRACT_ID: ${{ matrix.extract }}
+          BARE_POLICY: ${{ inputs.bare_number_policy }}
+        run: |
+          set -euo pipefail
+          df -h
+          chmod +x gradlew
+          ./gradlew installDist --no-daemon
+          BIN="./build/install/road-limit-builder/bin/road-limit-builder"
+          "$BIN" download --out-dir "${RUNNER_TEMP}/pbf" --extract "$EXTRACT_ID"
+          "$BIN" build-extract \
+            --pbf "${RUNNER_TEMP}/pbf/${EXTRACT_ID}.osm.pbf" \
+            --out-dir "${RUNNER_TEMP}/built/${EXTRACT_ID}" \
+            --extract-id "$EXTRACT_ID" \
+            --bare-number-policy "$BARE_POLICY" \
+            --threads 2
+          rm -rf "${RUNNER_TEMP}/pbf"
+          df -h
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built-${{ matrix.extract }}
+          path: ${{ runner.temp }}/built/${{ matrix.extract }}
+          retention-days: 3
+
+  merge-and-package:
+    name: Merge Border Tiles & Package Attested Release Bundle
+    needs: [ prepare-matrix, build-extract ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: built-*
+          path: ${{ runner.temp }}/built
+      - name: Merge release, verify allowlisted bundle, and package deterministic tar
+        env:
+          ROAD_LIMIT_BUILDER_OPTS: "-Xmx4g"
+          RELEASE_TAG: ${{ needs.prepare-matrix.outputs.release }}
+          PRESET_NAME: ${{ inputs.preset }}
+          TILE_LAYOUT: ${{ inputs.tile_layout }}
+          MIN_APP_VERSION: ${{ needs.prepare-matrix.outputs.min_app_version }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew installDist --no-daemon
+          BIN="./build/install/road-limit-builder/bin/road-limit-builder"
+          OUT_DIR="${RUNNER_TEMP}/release"
+          HANDOFF_DIR="${RUNNER_TEMP}/handoff"
+          mkdir -p "$HANDOFF_DIR"
+          BUNDLE_TAR="${HANDOFF_DIR}/road-limit-release-bundle-${RELEASE_TAG}.tar"
+
+          "$BIN" merge-release \
+            --release "$RELEASE_TAG" \
+            --out-dir "$OUT_DIR" \
+            --extracts-root "${RUNNER_TEMP}/built" \
+            --tile-layout "$TILE_LAYOUT" \
+            --min-app-version "$MIN_APP_VERSION" \
+            --benchmark-decode 25
+
+          # Generate allowlisted checksums (excluding hidden .slim-builder-owned
+          # markers) and package a single deterministic tar bundle for SLSA build attestation.
+          "$BIN" verify-release-bundle \
+            --release-root "$OUT_DIR" \
+            --release "$RELEASE_TAG" \
+            --tile-layout "$TILE_LAYOUT" \
+            --write-bundle-checksums "${HANDOFF_DIR}/RELEASE-ARTIFACTS.sha256" \
+            --package-bundle-tar "$BUNDLE_TAR"
+
+          TAR_SHA="$(sha256sum "$BUNDLE_TAR" | awk '{print $1}')"
+          {
+            echo "### Verified road tiles (\`${RELEASE_TAG}\`)"
+            echo ""
+            echo "- **Source commit:** \`${GITHUB_SHA}\`"
+            echo "- **Bundle tarball:** \`road-limit-release-bundle-${RELEASE_TAG}.tar\`"
+            echo "- **Bundle SHA-256:** \`${TAR_SHA}\`"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "${OUT_DIR}/audit/${RELEASE_TAG}-audit.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate GitHub SLSA Build Provenance Attestation (Zero-Secret OIDC)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/handoff/road-limit-release-bundle-${{ needs.prepare-matrix.outputs.release }}.tar
+
+      - name: Upload attested release bundle (zero secrets)
+        uses: actions/upload-artifact@v7
+        with:
+          name: road-limit-release-bundle-${{ needs.prepare-matrix.outputs.release }}
+          path: |
+            ${{ runner.temp }}/handoff/road-limit-release-bundle-${{ needs.prepare-matrix.outputs.release }}.tar
+            ${{ runner.temp }}/handoff/RELEASE-ARTIFACTS.sha256
+          retention-days: 7
